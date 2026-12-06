@@ -1,0 +1,481 @@
+// render.js — everything the player sees, painted on one canvas.
+// No images, no fonts from the network: every pixel is drawn here, so
+// the game looks the same offline and in a screenshot.
+import { W, H, GROUND_Y, INV_Y, PALETTE as P } from './config.js';
+import { ITEMS } from './state.js';
+import { visibleHotspots } from './world.js';
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function rr(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function text(ctx, s, x, y, font, color, align) {
+  ctx.font = font;
+  ctx.fillStyle = color;
+  ctx.textAlign = align || 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(s, x, y);
+}
+
+function wrapText(ctx, s, maxW) {
+  const words = s.split(' ');
+  const lines = [];
+  let line = '';
+  for (const w of words) {
+    const test = line ? line + ' ' + w : w;
+    if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = w; }
+    else line = test;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+// ---------- shared sky / sea ----------
+
+function drawSky(ctx, state) {
+  const g = ctx.createLinearGradient(0, 0, 0, 300);
+  g.addColorStop(0, P.skyTop); g.addColorStop(0.55, P.skyMid); g.addColorStop(1, P.skyLow);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, 302);
+  // low sun with glow
+  const sg = ctx.createRadialGradient(190, 130, 8, 190, 130, 130);
+  sg.addColorStop(0, 'rgba(255,217,138,0.95)'); sg.addColorStop(0.35, 'rgba(255,190,110,0.45)'); sg.addColorStop(1, 'rgba(255,190,110,0)');
+  ctx.fillStyle = sg; ctx.fillRect(40, 0, 300, 260);
+  ctx.fillStyle = P.sun; ctx.beginPath(); ctx.arc(190, 130, 34, 0, Math.PI * 2); ctx.fill();
+  // clouds
+  ctx.fillStyle = 'rgba(244,230,194,0.75)';
+  for (const [cx, cy, cw] of [[420, 70, 150], [700, 50, 190], [980, 88, 130], [1120, 46, 120]]) {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, cw / 2, 13, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + 30, cy - 9, cw / 3, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // first stars, high up
+  const rng = mulberry32(7);
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  for (let i = 0; i < 26; i += 1) {
+    const x = rng() * W, y = rng() * 90;
+    ctx.fillRect(x, y, 2, 2);
+  }
+}
+
+function drawSea(ctx, state) {
+  const g = ctx.createLinearGradient(0, 300, 0, 350);
+  g.addColorStop(0, P.seaLight); g.addColorStop(1, P.sea);
+  ctx.fillStyle = g; ctx.fillRect(0, 300, W, 50);
+  // sun path on the water
+  ctx.fillStyle = 'rgba(255,217,138,0.35)';
+  ctx.fillRect(150, 300, 90, 48);
+  // wave lines, gently moving with time
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.lineWidth = 2;
+  for (let row = 0; row < 3; row += 1) {
+    const y = 312 + row * 11;
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 16) {
+      const yy = y + Math.sin((x + state.time * 22 + row * 90) / 55) * 2.5;
+      if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+    }
+    ctx.stroke();
+  }
+}
+
+// ---------- scene A: the cliff ----------
+
+function drawLighthouse(ctx, state) {
+  const lit = state.flags.lampLit;
+  // tower
+  ctx.fillStyle = P.lighthouse;
+  ctx.beginPath();
+  ctx.moveTo(1012, 340); ctx.lineTo(1024, 96); ctx.lineTo(1108, 96); ctx.lineTo(1120, 340); ctx.closePath(); ctx.fill();
+  // red stripes
+  ctx.fillStyle = P.lighthouseRed;
+  ctx.beginPath(); ctx.moveTo(1017, 250); ctx.lineTo(1115, 250); ctx.lineTo(1117, 292); ctx.lineTo(1015, 292); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(1021, 150); ctx.lineTo(1111, 150); ctx.lineTo(1113, 186); ctx.lineTo(1019, 186); ctx.closePath(); ctx.fill();
+  // gallery + lamp room
+  ctx.fillStyle = P.woodDark; ctx.fillRect(1006, 88, 120, 10);
+  ctx.fillStyle = lit ? P.lampGlass : '#2a2118';
+  ctx.fillRect(1028, 52, 76, 38);
+  ctx.strokeStyle = P.woodDark; ctx.lineWidth = 3; ctx.strokeRect(1028, 52, 76, 38);
+  ctx.beginPath(); ctx.moveTo(1028, 52); ctx.lineTo(1066, 34); ctx.lineTo(1104, 52); ctx.closePath();
+  ctx.fillStyle = P.lighthouseRed; ctx.fill();
+  // lamp glow + beam when lit
+  if (lit) {
+    const g = ctx.createRadialGradient(1066, 71, 4, 1066, 71, 150);
+    g.addColorStop(0, 'rgba(255,233,168,0.9)'); g.addColorStop(1, 'rgba(255,233,168,0)');
+    ctx.fillStyle = g; ctx.fillRect(916, -79, 300, 300);
+    ctx.fillStyle = 'rgba(255,233,168,0.20)';
+    ctx.beginPath(); ctx.moveTo(1066, 71); ctx.lineTo(330, 30); ctx.lineTo(330, 130); ctx.closePath(); ctx.fill();
+  }
+  // door at the base
+  ctx.fillStyle = state.flags.doorOpen ? '#241a12' : P.woodDark;
+  rr(ctx, 1044, 268, 46, 74, 6); ctx.fill();
+  if (!state.flags.doorOpen) {
+    ctx.strokeStyle = P.gold; ctx.lineWidth = 2; ctx.strokeRect(1044, 268, 46, 74);
+    ctx.fillStyle = P.gold; ctx.beginPath(); ctx.arc(1082, 306, 3.5, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = '#f4e6c2'; ctx.fillRect(1044, 268, 46, 74);
+    ctx.fillStyle = P.woodDark; ctx.fillRect(1086, 268, 6, 74);
+  }
+  // tiny window
+  ctx.fillStyle = '#ffd98a'; ctx.fillRect(1052, 200, 14, 20);
+  ctx.fillStyle = '#ffd98a'; ctx.fillRect(1066, 200, 14, 20);
+}
+
+function drawCliffProps(ctx, state) {
+  // wooden post with the key hook
+  ctx.fillStyle = P.wood; ctx.fillRect(292, 250, 12, 96);
+  ctx.fillStyle = P.woodDark; ctx.fillRect(284, 244, 28, 10);
+  if (!state.taken.key) {
+    ctx.strokeStyle = P.gold; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(298, 268, 9, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(298, 277); ctx.lineTo(298, 296); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(298, 290); ctx.lineTo(306, 290); ctx.moveTo(298, 296); ctx.lineTo(305, 296); ctx.stroke();
+  }
+  // crate with the oil can
+  ctx.fillStyle = P.wood; ctx.fillRect(496, 318, 78, 52); ctx.fillRect(506, 306, 58, 14);
+  ctx.strokeStyle = P.woodDark; ctx.lineWidth = 2; ctx.strokeRect(496, 318, 78, 52);
+  ctx.beginPath(); ctx.moveTo(496, 318); ctx.lineTo(574, 370); ctx.moveTo(574, 318); ctx.lineTo(496, 370); ctx.stroke();
+  if (!state.taken.oil) {
+    ctx.fillStyle = '#3a3f45'; rr(ctx, 520, 282, 34, 26, 5); ctx.fill();
+    ctx.fillStyle = '#3a3f45'; ctx.fillRect(550, 286, 16, 7);
+    ctx.fillStyle = P.gold; ctx.fillRect(528, 274, 10, 8);
+  }
+  // sardine bucket
+  ctx.fillStyle = '#5a6b7a';
+  ctx.beginPath(); ctx.moveTo(676, 306); ctx.lineTo(748, 306); ctx.lineTo(740, 366); ctx.lineTo(684, 366); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#7d99ad'; ctx.fillRect(672, 302, 80, 8);
+  if (!state.taken.sardine) {
+    ctx.fillStyle = '#c8d4dc';
+    ctx.beginPath(); ctx.ellipse(712, 296, 22, 6, -0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(692, 294); ctx.lineTo(682, 288); ctx.lineTo(682, 300); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#2e2118'; ctx.beginPath(); ctx.arc(728, 294, 2, 0, Math.PI * 2); ctx.fill();
+  }
+  // fence post where Pip perches
+  ctx.fillStyle = P.wood; ctx.fillRect(852, 262, 12, 84);
+  ctx.fillStyle = P.woodDark; ctx.fillRect(844, 256, 28, 10);
+  // Pip the gull
+  const bobY = Math.sin(state.time * 2) * 2;
+  ctx.fillStyle = '#f4f6f2';
+  ctx.beginPath(); ctx.ellipse(858, 244 + bobY, 20, 13, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(874, 234 + bobY, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e8a56b';
+  ctx.beginPath(); ctx.moveTo(882, 232 + bobY); ctx.lineTo(894, 235 + bobY); ctx.lineTo(882, 238 + bobY); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#2e2118'; ctx.beginPath(); ctx.arc(876, 232 + bobY, 1.8, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#c8ccd2'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(844, 240 + bobY); ctx.quadraticCurveTo(858, 226 + bobY, 872, 238 + bobY); ctx.stroke();
+}
+
+function drawCliff(ctx, state) {
+  drawSky(ctx, state);
+  drawSea(ctx, state);
+  // cliff ground
+  const g = ctx.createLinearGradient(0, 330, 0, 424);
+  g.addColorStop(0, P.cliffTop); g.addColorStop(1, P.cliff);
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.moveTo(0, 344); ctx.quadraticCurveTo(320, 330, 640, 340); ctx.quadraticCurveTo(980, 350, 1280, 338); ctx.lineTo(1280, 424); ctx.lineTo(0, 424); ctx.closePath(); ctx.fill();
+  // grass tufts + pebbles (seeded, stable)
+  const rng = mulberry32(42);
+  ctx.strokeStyle = P.grass; ctx.lineWidth = 2;
+  for (let i = 0; i < 40; i += 1) {
+    const x = rng() * W, y = 348 + rng() * 62;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 3, y - 7); ctx.moveTo(x, y); ctx.lineTo(x + 3, y - 8); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  for (let i = 0; i < 18; i += 1) ctx.fillRect(rng() * W, 350 + rng() * 60, 4, 3);
+  drawLighthouse(ctx, state);
+  drawCliffProps(ctx, state);
+}
+
+// ---------- scene B: the lamp room ----------
+
+function drawLampRoom(ctx, state) {
+  // stone walls
+  const g = ctx.createLinearGradient(0, 0, 0, 424);
+  g.addColorStop(0, '#4a3527'); g.addColorStop(1, '#2e2118');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, 424);
+  // stone courses
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 2;
+  for (let y = 60; y < 400; y += 56) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  for (let y = 32; y < 400; y += 56) {
+    for (let x = ((y / 56) % 2) * 70; x < W; x += 140) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 56); ctx.stroke(); }
+  }
+  // arched window with the sea beyond
+  ctx.fillStyle = '#16324f'; rr(ctx, 130, 96, 150, 140, 70); ctx.fill();
+  const wg = ctx.createLinearGradient(0, 96, 0, 236);
+  wg.addColorStop(0, '#e8a56b'); wg.addColorStop(0.6, '#3d6a8a'); wg.addColorStop(1, '#1f4d66');
+  ctx.fillStyle = wg; rr(ctx, 138, 104, 134, 124, 64); ctx.fill();
+  ctx.fillStyle = '#ffd98a'; ctx.beginPath(); ctx.arc(180, 140, 16, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#2e2118'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(205, 104); ctx.lineTo(205, 228); ctx.moveTo(138, 166); ctx.lineTo(272, 166); ctx.stroke();
+  // floor
+  ctx.fillStyle = '#5d4630'; ctx.fillRect(0, 380, W, 44);
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  for (let x = 0; x < W; x += 90) { ctx.beginPath(); ctx.moveTo(x, 380); ctx.lineTo(x - 20, 424); ctx.stroke(); }
+  // stairs down, bottom left
+  ctx.fillStyle = '#3a2c1e';
+  for (let i = 0; i < 4; i += 1) ctx.fillRect(56, 380 - i * 12, 110 - i * 8, 12);
+  ctx.fillStyle = '#241a12'; rr(ctx, 62, 268, 92, 66, 6); ctx.fill();
+  text(ctx, 'DOWN', 108, 306, 'bold 15px Georgia, serif', '#d9c48f', 'center');
+  // table + logbook, right
+  ctx.fillStyle = P.wood; ctx.fillRect(972, 340, 150, 14);
+  ctx.fillStyle = P.woodDark; ctx.fillRect(984, 354, 10, 50); ctx.fillRect(1100, 354, 10, 50);
+  ctx.fillStyle = '#7a2e22'; rr(ctx, 1006, 318, 62, 24, 3); ctx.fill();
+  ctx.strokeStyle = P.gold; ctx.lineWidth = 1.5; ctx.strokeRect(1006, 318, 62, 24);
+  ctx.fillStyle = '#f4e6c2'; ctx.fillRect(1034, 318, 3, 24);
+  drawGreatLamp(ctx, state);
+}
+
+function drawGreatLamp(ctx, state) {
+  const lit = state.flags.lampLit;
+  const cx = 645;
+  // glow + sweeping beam when lit
+  if (lit) {
+    const g = ctx.createRadialGradient(cx, 210, 10, cx, 210, 260);
+    g.addColorStop(0, 'rgba(255,233,168,0.85)'); g.addColorStop(1, 'rgba(255,233,168,0)');
+    ctx.fillStyle = g; ctx.fillRect(cx - 260, -50, 520, 480);
+    const a = state.time * 0.35;
+    ctx.fillStyle = 'rgba(255,233,168,0.16)';
+    ctx.beginPath(); ctx.moveTo(cx, 210);
+    ctx.lineTo(cx + Math.cos(a) * 700, 210 + Math.sin(a) * 700);
+    ctx.lineTo(cx + Math.cos(a + 0.35) * 700, 210 + Math.sin(a + 0.35) * 700);
+    ctx.closePath(); ctx.fill();
+  }
+  // pedestal
+  ctx.fillStyle = '#6b5a2e'; ctx.fillRect(cx - 58, 330, 116, 18);
+  ctx.fillStyle = '#8a743a'; ctx.fillRect(cx - 44, 300, 88, 32);
+  // brass body
+  const bg = ctx.createLinearGradient(cx - 70, 0, cx + 70, 0);
+  bg.addColorStop(0, '#8a6a2a'); bg.addColorStop(0.5, '#e8b64c'); bg.addColorStop(1, '#8a6a2a');
+  ctx.fillStyle = bg; rr(ctx, cx - 66, 150, 132, 150, 12); ctx.fill();
+  // glass + lens rings
+  ctx.fillStyle = lit ? P.lampGlass : '#3a3f45';
+  rr(ctx, cx - 52, 168, 104, 108, 10); ctx.fill();
+  ctx.strokeStyle = '#5d4a1e'; ctx.lineWidth = 3;
+  for (let i = 0; i < 4; i += 1) { ctx.beginPath(); ctx.moveTo(cx - 52, 190 + i * 22); ctx.lineTo(cx + 52, 190 + i * 22); ctx.stroke(); }
+  ctx.strokeRect(cx - 52, 168, 104, 108);
+  // flame
+  if (lit) {
+    const fg = ctx.createRadialGradient(cx, 236, 2, cx, 236, 40);
+    fg.addColorStop(0, '#fff6c8'); fg.addColorStop(0.5, '#ffb84c'); fg.addColorStop(1, 'rgba(255,120,40,0)');
+    ctx.fillStyle = fg;
+    ctx.beginPath(); ctx.ellipse(cx, 236, 22, 34, 0, 0, Math.PI * 2); ctx.fill();
+  } else if (state.flags.oilFilled) {
+    ctx.fillStyle = '#c8a24a';
+    ctx.beginPath(); ctx.ellipse(cx, 252, 10, 18, 0, 0, Math.PI * 2); ctx.fill();
+    text(ctx, 'full of oil', cx, 292, 'italic 13px Georgia, serif', '#d9c48f', 'center');
+  } else {
+    text(ctx, 'dry', cx, 292, 'italic 13px Georgia, serif', '#d9c48f', 'center');
+  }
+  // cap + chimney
+  ctx.fillStyle = '#5d4a1e'; ctx.fillRect(cx - 40, 132, 80, 20);
+  ctx.fillStyle = '#3a3f45'; ctx.fillRect(cx - 12, 108, 24, 26);
+}
+
+// ---------- Mara ----------
+
+function drawMara(ctx, state) {
+  const m = state.mara;
+  const feetY = state.scene === 'cliff' ? 408 : 396;
+  const bob = m.walking ? Math.abs(Math.sin(m.bob)) * 3 : Math.sin(state.time * 1.5) * 1.2;
+  const x = m.x;
+  const y = feetY - bob;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(m.facing, 1);
+  // shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath(); ctx.ellipse(0, 2, 26, 6, 0, 0, Math.PI * 2); ctx.fill();
+  // legs / boots
+  const step = m.walking ? Math.sin(m.bob) * 7 : 0;
+  ctx.fillStyle = '#3a2c22';
+  ctx.fillRect(-10 + step, -26, 8, 26); ctx.fillRect(3 - step, -26, 8, 26);
+  // cloak
+  ctx.fillStyle = P.cloak;
+  ctx.beginPath();
+  ctx.moveTo(-22, -2); ctx.quadraticCurveTo(-26, -52, -12, -66);
+  ctx.lineTo(12, -66); ctx.quadraticCurveTo(26, -52, 22, -2);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = P.cloakDark;
+  ctx.beginPath(); ctx.moveTo(-22, -2); ctx.lineTo(-12, -66); ctx.lineTo(-4, -66); ctx.lineTo(-12, -2); ctx.closePath(); ctx.fill();
+  // hood + face
+  ctx.fillStyle = P.cloakDark;
+  ctx.beginPath(); ctx.arc(0, -72, 15, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = P.skin; ctx.beginPath(); ctx.arc(3, -71, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = P.cloak; ctx.beginPath(); ctx.arc(0, -76, 15, Math.PI, Math.PI * 2); ctx.fill();
+  // arm + little lantern
+  ctx.strokeStyle = P.cloak; ctx.lineWidth = 7; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(8, -52); ctx.lineTo(22, -38); ctx.stroke();
+  const lg = ctx.createRadialGradient(26, -34, 1, 26, -34, 14);
+  lg.addColorStop(0, 'rgba(255,220,140,0.95)'); lg.addColorStop(1, 'rgba(255,220,140,0)');
+  ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(26, -34, 14, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2e2118'; rr(ctx, 21, -40, 10, 12, 2); ctx.fill();
+  ctx.fillStyle = '#ffe9a8'; ctx.fillRect(23, -38, 6, 8);
+  ctx.restore();
+}
+
+// ---------- hotspots, inventory, dialogue ----------
+
+function drawHotspots(ctx, state) {
+  const pulse = 0.6 + 0.4 * Math.sin(state.time * 3);
+  for (const h of visibleHotspots(state)) {
+    const cx = h.x + h.w / 2;
+    const top = h.y - 6;
+    const hovered = state.hover === h.id;
+    // sparkle marker
+    ctx.fillStyle = `rgba(232,182,76,${0.55 + 0.45 * pulse})`;
+    ctx.beginPath(); ctx.arc(cx, top, hovered ? 8 : 6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = `rgba(232,182,76,${0.5 + 0.5 * pulse})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, top, 12 + pulse * 3, 0, Math.PI * 2); ctx.stroke();
+    if (hovered) {
+      ctx.strokeStyle = 'rgba(232,182,76,0.95)'; ctx.lineWidth = 2.5;
+      rr(ctx, h.x, h.y, h.w, h.h, 8); ctx.stroke();
+    }
+    if (hovered || state.showLabels) {
+      ctx.font = 'bold 14px Georgia, serif';
+      const tw = ctx.measureText(h.label).width;
+      const bx = Math.max(6, Math.min(W - tw - 22, cx - tw / 2 - 10));
+      // When a dialogue panel is open it covers the top of the scene:
+      // put the label under the hotspot instead of behind the panel.
+      let chipY = top - 30;
+      if (state.dialogue && chipY < 118) chipY = h.y + h.h + 6;
+      ctx.fillStyle = 'rgba(30,25,18,0.88)'; rr(ctx, bx, chipY, tw + 20, 22, 6); ctx.fill();
+      text(ctx, h.label, bx + 10, chipY + 16, 'bold 14px Georgia, serif', '#f4e6c2');
+    }
+  }
+  // hover verb line
+  if (state.hover) {
+    const h = visibleHotspots(state).find((v) => v.id === state.hover);
+    if (h) text(ctx, h.verb, W / 2, INV_Y - 12, 'italic 16px Georgia, serif', '#f4e6c2', 'center');
+  }
+}
+
+export function drawItemIcon(ctx, id, x, y, s) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s / 48, s / 48);
+  if (id === 'key') {
+    ctx.strokeStyle = P.gold; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(14, 14, 8, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(20, 20); ctx.lineTo(38, 38); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(32, 32); ctx.lineTo(38, 26); ctx.moveTo(36, 36); ctx.lineTo(42, 30); ctx.stroke();
+  } else if (id === 'oil') {
+    ctx.fillStyle = '#3a3f45'; rr(ctx, 8, 16, 26, 22, 4); ctx.fill();
+    ctx.fillStyle = '#3a3f45'; ctx.beginPath(); ctx.moveTo(34, 20); ctx.lineTo(44, 14); ctx.lineTo(44, 22); ctx.lineTo(34, 26); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = P.gold; ctx.fillRect(16, 10, 8, 6);
+    ctx.fillStyle = '#c8ccd2'; ctx.fillRect(14, 26, 14, 6);
+  } else if (id === 'sardine') {
+    ctx.fillStyle = '#c8d4dc';
+    ctx.beginPath(); ctx.ellipse(22, 24, 16, 7, -0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(8, 22); ctx.lineTo(0, 15); ctx.lineTo(0, 29); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#2e2118'; ctx.beginPath(); ctx.arc(34, 22, 2, 0, Math.PI * 2); ctx.fill();
+  } else if (id === 'flint') {
+    ctx.fillStyle = '#8a8f96';
+    ctx.beginPath(); ctx.moveTo(10, 34); ctx.lineTo(16, 12); ctx.lineTo(32, 10); ctx.lineTo(40, 28); ctx.lineTo(28, 40); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffe9a8';
+    ctx.beginPath(); ctx.moveTo(38, 6); ctx.lineTo(40, 12); ctx.lineTo(46, 12); ctx.lineTo(41, 16); ctx.lineTo(43, 22); ctx.lineTo(38, 18); ctx.lineTo(33, 22); ctx.lineTo(35, 16); ctx.lineTo(30, 12); ctx.lineTo(36, 12); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawInventory(ctx, state) {
+  ctx.fillStyle = '#241a12'; ctx.fillRect(0, INV_Y, W, H - INV_Y);
+  ctx.fillStyle = '#3a2c1e'; ctx.fillRect(0, INV_Y, W, 3);
+  text(ctx, 'PACK', 16, INV_Y + 34, 'bold 15px Georgia, serif', '#d9c48f');
+  for (let i = 0; i < 6; i += 1) {
+    const sx = 84 + i * 62;
+    const sy = INV_Y + 6;
+    const item = state.inventory[i];
+    ctx.fillStyle = state.selected === item ? 'rgba(232,182,76,0.35)' : 'rgba(244,230,194,0.10)';
+    rr(ctx, sx, sy, 52, 42, 6); ctx.fill();
+    ctx.strokeStyle = state.selected === item ? P.gold : 'rgba(244,230,194,0.4)';
+    ctx.lineWidth = state.selected === item ? 2.5 : 1.5;
+    rr(ctx, sx, sy, 52, 42, 6); ctx.stroke();
+    if (item) drawItemIcon(ctx, item, sx + 2, sy - 3, 48);
+  }
+  // selected item name / hint
+  const hint = state.selected
+    ? `${ITEMS[state.selected].name} — click something to use it (Esc to put away)`
+    : state.inventory.length === 0
+      ? 'Click the world to walk. Click glowing things to use them.'
+      : 'Click an item, then click the world to use it.';
+  text(ctx, hint, 480, INV_Y + 34, '15px Georgia, serif', '#d9c48f');
+  // selected item follows the mouse
+  if (state.selected && state.mouse) {
+    drawItemIcon(ctx, state.selected, state.mouse.x - 20, state.mouse.y - 40, 40);
+  }
+}
+
+function drawDialogue(ctx, state) {
+  const d = state.dialogue;
+  if (!d) return;
+  const x = 190, y = 12, w = 900, h = 96;
+  ctx.fillStyle = 'rgba(20,16,12,0.55)'; ctx.fillRect(0, 0, W, y + h + 10);
+  ctx.fillStyle = P.parchment; rr(ctx, x, y, w, h, 10); ctx.fill();
+  ctx.strokeStyle = P.parchmentDark; ctx.lineWidth = 3; rr(ctx, x, y, w, h, 10); ctx.stroke();
+  const speakerColor = d.speaker === 'Mara' ? '#7e281c' : d.speaker === 'Pip the Gull' ? '#2e5a7a' : '#5d4a1e';
+  text(ctx, d.speaker, x + 18, y + 26, 'bold 17px Georgia, serif', speakerColor);
+  ctx.font = '16px Georgia, serif';
+  const lines = wrapText(ctx, d.text, w - 36);
+  lines.slice(0, 2).forEach((ln, i) => text(ctx, ln, x + 18, y + 50 + i * 20, '16px Georgia, serif', P.ink));
+  if (d.choices) {
+    d.choices.forEach((c, i) => {
+      const bx = x + 18 + i * 300, by = y + h - 4;
+      ctx.font = 'bold 14px Georgia, serif';
+      const tw = ctx.measureText(c.label).width;
+      ctx.fillStyle = '#7e281c'; rr(ctx, bx, by, tw + 20, 26, 8); ctx.fill();
+      text(ctx, c.label, bx + 10, by + 18, 'bold 14px Georgia, serif', '#f4e6c2');
+      // record clickable rect for input.js
+      c._rect = { x: bx, y: by, w: tw + 20, h: 26 };
+    });
+  }
+}
+
+function drawMessage(ctx, state) {
+  if (state.message && state.time < state.messageUntil) {
+    ctx.font = 'italic 16px Georgia, serif';
+    const tw = ctx.measureText(state.message).width;
+    ctx.fillStyle = 'rgba(30,25,18,0.85)';
+    rr(ctx, W / 2 - tw / 2 - 12, INV_Y - 40, tw + 24, 26, 8); ctx.fill();
+    text(ctx, state.message, W / 2, INV_Y - 21, 'italic 16px Georgia, serif', '#f4e6c2', 'center');
+  }
+}
+
+function drawVictory(ctx, state) {
+  if (!state.won) return;
+  ctx.fillStyle = 'rgba(20,14,6,0.45)'; ctx.fillRect(0, 0, W, H);
+  const x = 340, y = 120, w = 600, h = 170;
+  ctx.fillStyle = P.parchment; rr(ctx, x, y, w, h, 12); ctx.fill();
+  ctx.strokeStyle = P.gold; ctx.lineWidth = 4; rr(ctx, x, y, w, h, 12); ctx.stroke();
+  text(ctx, 'THE LIGHT IS BACK!', 640, y + 52, 'bold 34px Georgia, serif', '#7e281c', 'center');
+  text(ctx, 'The great lamp sweeps the bay again. The tide-ship', 640, y + 92, '18px Georgia, serif', P.ink, 'center');
+  text(ctx, 'sees the reef — and Mara the keeper sees her home.', 640, y + 118, '18px Georgia, serif', P.ink, 'center');
+  ctx.fillStyle = '#7e281c'; rr(ctx, 540, y + 132, 200, 30, 8); ctx.fill();
+  text(ctx, 'Play again', 640, y + 153, 'bold 16px Georgia, serif', '#f4e6c2', 'center');
+}
+
+export function render(ctx, state) {
+  ctx.clearRect(0, 0, W, H);
+  if (state.scene === 'cliff') drawCliff(ctx, state);
+  else drawLampRoom(ctx, state);
+  drawMara(ctx, state);
+  drawHotspots(ctx, state);
+  drawMessage(ctx, state);
+  drawInventory(ctx, state);
+  drawDialogue(ctx, state);
+  drawVictory(ctx, state);
+}
