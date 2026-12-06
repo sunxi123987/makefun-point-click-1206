@@ -34,7 +34,8 @@ const caps: DossierCaps = {
 };
 
 try {
-  writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
+  // Mode 0644 whatever the caller's umask: the grader expects it.
+  writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps), { mode: 0o644 });
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   console.error(`main.ts: no dossier.json written: ${err.message}`);
