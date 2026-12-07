@@ -45,7 +45,7 @@ export function applyShot(state, name) {
     addItem(state, 'polish');
     state.taken.polish = true;
     state.mara.x = 500;
-    say(state, 'Mara', 'Oil\u2019s in, lens polished bright. One spark and she\u2019ll burn again.',
+    say(state, 'Mara', 'Oil\u2019s in, lens polished bright. One spark \u2014 and the tide-ship sees the reef before dusk.',
       [{ label: 'Strike the sun-flint', run: (s) => { s.dialogue = null; } }]);
   } else if (name === 'end') {
     // Won: the lamp burns, the beam sweeps the bay.
