@@ -15,7 +15,7 @@ export function pipDialogue(state) {
         ]);
     }
     return say(state, 'Pip the Gull',
-      'Squawk! The lamp\u2019s dark, keeper, and the tide-ship comes at dusk. Bring me a fish and I\u2019ll bring you a spark. Them\u2019s the rules.',
+      'Squawk! The lamp\u2019s dark, keeper, and the Gullwing comes at dusk. Bring me a fish and I\u2019ll bring you a spark. Them\u2019s the rules.',
       [{ label: '“A fish for a spark. Got it.”', run: (s) => say(s, 'Mara', 'Somewhere around here there\u2019s a bucket of sardines. I\u2019ll be back, Pip.') }]);
   }
   if (state.flags.fedPip) {
@@ -53,13 +53,13 @@ function giveSardine(state) {
 
 export function introDialogue(state) {
   return say(state, 'Mara',
-    'The lamp is dark, and the tide-ship comes at dusk. Key on the post, oil on the crate, and Pip owes me a spark. Let\u2019s get this light burning again.',
+    'Gran kept this light forty years, and tonight it\u2019s mine. The tide-ship Gullwing comes at dusk \u2014 key on the post, oil on the crate, and Pip owes me a spark.',
     [{ label: 'Begin', run: (s) => { s.dialogue = null; } }]);
 }
 
 export function logbookDialogue(state) {
   state.flags.readLogbook = true;
   return say(state, 'Keeper\u2019s Logbook',
-    '\u201cDay 214: The lamp drinks a can of oil a night. Day 215: A gull stole my lunch. Day 216: If the lamp ever goes dark, remember — oil first, then a spark, never the other way round.\u201d',
+    '\u201cDay 214: The lamp drinks a can of oil a night. Day 216: The Gullwing draws deep \u2014 if the lamp\u2019s dark, the reef will take her. Oil first, then a spark.\u201d',
     [{ label: 'Close the logbook', run: (s) => { s.dialogue = null; } }]);
 }

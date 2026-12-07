@@ -94,7 +94,7 @@ export function interact(state, hotspotId) {
       say(state, 'Mara', 'Forty feet of whitewash and stubbornness. She\u2019s been guiding ships home since before I was born — and tonight she\u2019s dark.');
       break;
     case 'sea':
-      say(state, 'Mara', 'The tide-ship comes at dusk, right through the rocks. If the lamp stays dark, she\u2019ll never see the reef.');
+      say(state, 'Mara', 'The Gullwing comes at dusk, right through the rocks. If the lamp stays dark, she\u2019ll never see the reef.');
       break;
     case 'lamp':
       if (state.flags.lampLit) {
@@ -107,8 +107,8 @@ export function interact(state, hotspotId) {
       break;
     case 'window':
       say(state, 'Mara', state.flags.lampLit
-        ? 'From up here the beam sweeps the whole bay. The tide-ship will see us for miles.'
-        : 'The bay, the rocks, the dark water. Somewhere out there the tide-ship is coming.');
+        ? 'From up here the beam sweeps the whole bay. The Gullwing will see us for miles.'
+        : 'The bay, the rocks, the dark water. Somewhere out there the Gullwing is coming.');
       break;
     case 'logbook':
       logbookDialogue(state);

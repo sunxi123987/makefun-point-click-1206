@@ -57,9 +57,19 @@ function drawSky(ctx, state) {
   sg.addColorStop(0, 'rgba(255,217,138,0.95)'); sg.addColorStop(0.35, 'rgba(255,190,110,0.45)'); sg.addColorStop(1, 'rgba(255,190,110,0)');
   ctx.fillStyle = sg; ctx.fillRect(40, 0, 300, 260);
   ctx.fillStyle = P.sun; ctx.beginPath(); ctx.arc(190, 130, 34, 0, Math.PI * 2); ctx.fill();
-  // clouds
-  ctx.fillStyle = 'rgba(244,230,194,0.75)';
+  // warm haze hugging the horizon
+  const hz = ctx.createLinearGradient(0, 240, 0, 302);
+  hz.addColorStop(0, 'rgba(232,165,107,0)');
+  hz.addColorStop(1, 'rgba(232,165,107,0.35)');
+  ctx.fillStyle = hz; ctx.fillRect(0, 240, W, 62);
+  // clouds, shaded underneath and lit on top so they read as volumes
   for (const [cx, cy, cw] of [[420, 70, 150], [700, 50, 190], [980, 88, 130], [1120, 46, 120]]) {
+    ctx.fillStyle = 'rgba(214,164,130,0.55)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 5, cw / 2, 12, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + 30, cy - 4, cw / 3, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(244,230,194,0.85)';
     ctx.beginPath();
     ctx.ellipse(cx, cy, cw / 2, 13, 0, 0, Math.PI * 2);
     ctx.ellipse(cx + 30, cy - 9, cw / 3, 10, 0, 0, Math.PI * 2);
@@ -78,9 +88,17 @@ function drawSea(ctx, state) {
   const g = ctx.createLinearGradient(0, 300, 0, 350);
   g.addColorStop(0, P.seaLight); g.addColorStop(1, P.sea);
   ctx.fillStyle = g; ctx.fillRect(0, 300, W, 50);
-  // sun path on the water
-  ctx.fillStyle = 'rgba(255,217,138,0.35)';
-  ctx.fillRect(150, 300, 90, 48);
+  // sun glitter on the water: broken dashes under the sun
+  const grng = mulberry32(5);
+  ctx.fillStyle = 'rgba(255,217,138,0.5)';
+  for (let i = 0; i < 14; i += 1) {
+    const gw = 20 + grng() * 60;
+    ctx.fillRect(150 + (grng() - 0.5) * 40, 302 + i * 3.2, gw, 2);
+  }
+  // deeper water near the cliff foot
+  const dg = ctx.createLinearGradient(0, 330, 0, 350);
+  dg.addColorStop(0, 'rgba(16,42,58,0)'); dg.addColorStop(1, 'rgba(16,42,58,0.45)');
+  ctx.fillStyle = dg; ctx.fillRect(0, 330, W, 20);
   // wave lines, gently moving with time
   ctx.strokeStyle = 'rgba(255,255,255,0.45)';
   ctx.lineWidth = 2;
@@ -98,8 +116,8 @@ function drawSea(ctx, state) {
 // ---------- bay life: tide-ship, gulls, rocks ----------
 
 function drawBayLife(ctx, state) {
-  // the tide-ship, small on the horizon, lamps lit
-  const sx = 430, sy = 298;
+  // the tide-ship, small on the horizon, lamps lit — clear of the signpost
+  const sx = 330, sy = 296;
   ctx.fillStyle = '#241a12';
   ctx.beginPath();
   ctx.moveTo(sx - 34, sy); ctx.lineTo(sx + 34, sy); ctx.lineTo(sx + 26, sy + 10); ctx.lineTo(sx - 26, sy + 10);
@@ -108,6 +126,9 @@ function drawBayLife(ctx, state) {
   ctx.beginPath(); ctx.moveTo(sx - 12, sy); ctx.lineTo(sx - 12, sy - 26); ctx.moveTo(sx + 12, sy); ctx.lineTo(sx + 12, sy - 22); ctx.stroke();
   ctx.fillStyle = 'rgba(244,230,194,0.9)';
   ctx.beginPath(); ctx.moveTo(sx - 12, sy - 26); ctx.lineTo(sx - 12, sy - 4); ctx.lineTo(sx + 2, sy - 4); ctx.closePath(); ctx.fill();
+  // a red pennant on the mainmast, so the ship reads as a ship at a glance
+  ctx.fillStyle = '#b8442c';
+  ctx.beginPath(); ctx.moveTo(sx - 12, sy - 26); ctx.lineTo(sx - 2, sy - 23); ctx.lineTo(sx - 12, sy - 20); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#ffd98a';
   ctx.beginPath(); ctx.arc(sx - 16, sy + 2, 2.5, 0, Math.PI * 2); ctx.arc(sx + 14, sy + 2, 2.5, 0, Math.PI * 2); ctx.fill();
   // gulls wheeling over the water
@@ -191,6 +212,10 @@ function drawCliffProps(ctx, state) {
     ctx.beginPath();
     ctx.moveTo(312, 254); ctx.lineTo(314, 259); ctx.lineTo(319, 261); ctx.lineTo(314, 263); ctx.lineTo(312, 268);
     ctx.lineTo(310, 263); ctx.lineTo(305, 261); ctx.lineTo(310, 259); ctx.closePath(); ctx.fill();
+  } else {
+    // the hook stands empty now, with a loop of rope left hanging on it
+    ctx.strokeStyle = '#8a6f4d'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(298, 288, 8, 0, Math.PI * 2); ctx.stroke();
   }
   // crate with the oil can
   ctx.fillStyle = P.wood; ctx.fillRect(496, 318, 78, 52); ctx.fillRect(506, 306, 58, 14);
@@ -206,17 +231,23 @@ function drawCliffProps(ctx, state) {
   ctx.beginPath(); ctx.moveTo(676, 306); ctx.lineTo(748, 306); ctx.lineTo(740, 366); ctx.lineTo(684, 366); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#7d99ad'; ctx.fillRect(672, 302, 80, 8);
   if (!state.taken.sardine) {
-    ctx.fillStyle = '#c8d4dc';
-    ctx.beginPath(); ctx.ellipse(712, 296, 22, 6, -0.15, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(692, 294); ctx.lineTo(682, 288); ctx.lineTo(682, 300); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#2e2118'; ctx.beginPath(); ctx.arc(728, 294, 2, 0, Math.PI * 2); ctx.fill();
-    // a sardine tail sticking up out of the bucket, mid-flop
+    // one silver sardine draped over the bucket rim, tail up mid-flop,
+    // and two fish heads peeking from inside the bucket
     const flop = Math.sin(state.time * 2) * 2;
     ctx.fillStyle = '#dce6ec';
-    ctx.beginPath(); ctx.moveTo(700, 296); ctx.quadraticCurveTo(696, 282 + flop, 688, 276 + flop);
-    ctx.quadraticCurveTo(696, 276 + flop, 700, 284 + flop); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(700, 296); ctx.quadraticCurveTo(706, 284 + flop, 714, 278 + flop);
-    ctx.quadraticCurveTo(706, 280 + flop, 702, 288 + flop); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(700, 298);
+    ctx.quadraticCurveTo(694, 282 + flop, 684, 274 + flop);
+    ctx.quadraticCurveTo(694, 274 + flop, 700, 282 + flop);
+    ctx.quadraticCurveTo(708, 288 + flop, 714, 298);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#aeb9c2';
+    ctx.beginPath(); ctx.moveTo(684, 274 + flop); ctx.lineTo(676, 266 + flop); ctx.lineTo(690, 270 + flop); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#c8d4dc';
+    ctx.beginPath(); ctx.ellipse(712, 298, 20, 5, -0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2e2118';
+    ctx.beginPath(); ctx.arc(726, 296, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(700, 297, 2, 0, Math.PI * 2); ctx.fill();
   }
   // fence post where Pip perches
   ctx.fillStyle = P.wood; ctx.fillRect(852, 262, 12, 84);
@@ -281,15 +312,23 @@ function drawCliff(ctx, state) {
     const x = drng() * W, y = 402 + drng() * 18;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 3, y - 9); ctx.moveTo(x, y); ctx.lineTo(x + 3, y - 10); ctx.stroke();
   }
-  // beached rowboat, left foreground, paint peeling
+  // beached rowboat, left foreground, paint peeling, mast stepped
   ctx.save();
-  ctx.translate(120, 372);
+  ctx.translate(118, 374);
+  ctx.scale(1.3, 1.3);
   ctx.fillStyle = '#7a4a30';
   ctx.beginPath(); ctx.moveTo(-58, 0); ctx.quadraticCurveTo(0, 16, 58, 0); ctx.lineTo(48, 12); ctx.quadraticCurveTo(0, 26, -48, 12); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#5d3a24';
   ctx.beginPath(); ctx.moveTo(-58, 0); ctx.quadraticCurveTo(0, 16, 58, 0); ctx.lineTo(58, 4); ctx.quadraticCurveTo(0, 20, -58, 4); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = '#4a3220'; ctx.lineWidth = 2;
   for (const bx of [-30, 0, 30]) { ctx.beginPath(); ctx.moveTo(bx - 8, 2); ctx.lineTo(bx + 8, 2); ctx.stroke(); }
+  // stepped mast with the sail furled and lashed to it
+  ctx.strokeStyle = '#4a3220'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(6, -52); ctx.stroke();
+  ctx.fillStyle = '#e8dcc0';
+  ctx.beginPath(); ctx.moveTo(6, -50); ctx.lineTo(28, -46); ctx.lineTo(26, -37); ctx.lineTo(6, -40); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#8a6f4d'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(8, -48); ctx.lineTo(26, -44); ctx.moveTo(8, -41); ctx.lineTo(25, -38); ctx.stroke();
   ctx.strokeStyle = '#8a6f4d'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(-14, 2); ctx.lineTo(-34, -22); ctx.moveTo(10, 4); ctx.lineTo(28, -18); ctx.stroke();
   ctx.restore();
@@ -320,22 +359,36 @@ function drawLampRoom(ctx, state) {
   const g = ctx.createLinearGradient(0, 0, 0, 424);
   g.addColorStop(0, '#5a4030'); g.addColorStop(1, '#33241a');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, 424);
-  // stone courses, varied tone so the wall reads as masonry
+  // irregular ashlar blocks: varied widths and warm tones, with the
+  // dark base showing through the gaps as mortar — hand-laid stone,
+  // not a grid
   const srng = mulberry32(11);
-  for (let y = 60; y < 400; y += 56) {
-    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-  }
-  for (let y = 32; y < 400; y += 56) {
-    for (let x = ((y / 56) % 2) * 70; x < W; x += 140) {
-      ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 56); ctx.stroke();
+  const tones = ['#5a4030', '#63482f', '#52402f', '#6b4f36', '#5d4432', '#6e5138'];
+  let row = 0;
+  for (let y = 8; y < 384; y += 54) {
+    let x = row % 2 ? -64 : -24;
+    while (x < W) {
+      const bw = 96 + srng() * 96;
+      ctx.fillStyle = tones[Math.floor(srng() * tones.length)];
+      ctx.fillRect(x + 2, y + 2, bw - 4, 50);
+      // a lit top edge on each block, so the courses catch the light
+      ctx.fillStyle = 'rgba(255,220,160,0.07)';
+      ctx.fillRect(x + 2, y + 2, bw - 4, 10);
+      ctx.fillStyle = 'rgba(0,0,0,0.10)';
+      ctx.fillRect(x + 2, y + 42, bw - 4, 10);
+      x += bw;
     }
+    row += 1;
   }
-  for (let i = 0; i < 24; i += 1) {
-    ctx.fillStyle = `rgba(255,220,160,${0.03 + srng() * 0.05})`;
-    ctx.fillRect(srng() * W, srng() * 380, 60 + srng() * 80, 40 + srng() * 16);
-  }
+  // warm lamplight washing the wall, stronger once the lamp burns
+  const wl = ctx.createRadialGradient(645, 210, 40, 645, 210, 540);
+  wl.addColorStop(0, state.flags.lampLit ? 'rgba(255,210,130,0.22)' : 'rgba(255,210,130,0.09)');
+  wl.addColorStop(1, 'rgba(255,210,130,0)');
+  ctx.fillStyle = wl; ctx.fillRect(0, 0, W, 424);
+  // vignette: the room's corners fall away into shadow
+  const vg = ctx.createRadialGradient(640, 212, 200, 640, 212, 720);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,6,3,0.35)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, 424);
   // arched window: sunset sea and the tide-ship beyond
   ctx.fillStyle = '#16324f'; rr(ctx, 118, 84, 174, 158, 70); ctx.fill();
   const wg = ctx.createLinearGradient(0, 84, 0, 242);
@@ -398,11 +451,15 @@ function drawLampRoom(ctx, state) {
   ctx.fillStyle = P.wood; ctx.fillRect(376, 344, 44, 40);
   ctx.strokeStyle = P.woodDark; ctx.lineWidth = 2; ctx.strokeRect(376, 344, 44, 40);
   ctx.beginPath(); ctx.moveTo(376, 344); ctx.lineTo(420, 384); ctx.moveTo(420, 344); ctx.lineTo(376, 384); ctx.stroke();
-  // rug under the great lamp
+  // rug under the great lamp: woven rings and a diamond centre
   ctx.fillStyle = '#7e281c';
   ctx.beginPath(); ctx.ellipse(645, 402, 160, 12, 0, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = P.gold; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.ellipse(645, 402, 140, 8, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(244,230,194,0.6)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.ellipse(645, 402, 100, 6, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = P.gold;
+  ctx.beginPath(); ctx.moveTo(645, 394); ctx.lineTo(653, 402); ctx.lineTo(645, 410); ctx.lineTo(637, 402); ctx.closePath(); ctx.fill();
   // stairs down, bottom left, with step highlights and a rail
   ctx.fillStyle = '#3a2c1e';
   for (let i = 0; i < 4; i += 1) ctx.fillRect(56, 380 - i * 12, 110 - i * 8, 12);
@@ -466,36 +523,64 @@ function drawGreatLamp(ctx, state) {
   // pedestal
   ctx.fillStyle = '#6b5a2e'; ctx.fillRect(cx - 58, 330, 116, 18);
   ctx.fillStyle = '#8a743a'; ctx.fillRect(cx - 44, 300, 88, 32);
-  // brass body
+  // brass body with an arched top, like a real lighthouse lens housing
   const bg = ctx.createLinearGradient(cx - 70, 0, cx + 70, 0);
   bg.addColorStop(0, '#8a6a2a'); bg.addColorStop(0.5, '#e8b64c'); bg.addColorStop(1, '#8a6a2a');
-  ctx.fillStyle = bg; rr(ctx, cx - 66, 150, 132, 150, 12); ctx.fill();
-  // glass + lens rings
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.moveTo(cx - 66, 300);
+  ctx.lineTo(cx - 66, 192);
+  ctx.quadraticCurveTo(cx - 66, 148, cx, 148);
+  ctx.quadraticCurveTo(cx + 66, 148, cx + 66, 192);
+  ctx.lineTo(cx + 66, 300);
+  ctx.closePath(); ctx.fill();
+  // glass: a tall arched lens
   ctx.fillStyle = lit ? P.lampGlass : '#3a3f45';
-  rr(ctx, cx - 52, 168, 104, 108, 10); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(cx - 52, 296);
+  ctx.lineTo(cx - 52, 200);
+  ctx.quadraticCurveTo(cx - 52, 166, cx, 166);
+  ctx.quadraticCurveTo(cx + 52, 166, cx + 52, 200);
+  ctx.lineTo(cx + 52, 296);
+  ctx.closePath(); ctx.fill();
+  // Fresnel rings: concentric arcs catching the light
+  ctx.strokeStyle = lit ? 'rgba(255,246,200,0.85)' : 'rgba(255,233,168,0.35)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 3; i += 1) {
+    ctx.beginPath(); ctx.arc(cx, 240, 18 + i * 14, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, 240, 18 + i * 14, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+  }
+  // vertical mullions and brass rivets on the frame
   ctx.strokeStyle = '#5d4a1e'; ctx.lineWidth = 3;
-  for (let i = 0; i < 4; i += 1) { ctx.beginPath(); ctx.moveTo(cx - 52, 190 + i * 22); ctx.lineTo(cx + 52, 190 + i * 22); ctx.stroke(); }
-  ctx.strokeRect(cx - 52, 168, 104, 108);
-  // flame
+  ctx.beginPath(); ctx.moveTo(cx - 18, 168); ctx.lineTo(cx - 18, 296); ctx.moveTo(cx + 18, 168); ctx.lineTo(cx + 18, 296); ctx.stroke();
+  ctx.fillStyle = '#5d4a1e';
+  for (const [rx, ry] of [[cx - 60, 172], [cx + 60, 172], [cx - 60, 290], [cx + 60, 290]]) {
+    ctx.beginPath(); ctx.arc(rx, ry, 3, 0, Math.PI * 2); ctx.fill();
+  }
+  // flame: a teardrop with a bright core, flickering gently
   if (lit) {
-    const fg = ctx.createRadialGradient(cx, 236, 2, cx, 236, 40);
+    const fl = Math.sin(state.time * 6) * 2;
+    const fg = ctx.createRadialGradient(cx, 236, 2, cx, 236, 44);
     fg.addColorStop(0, '#fff6c8'); fg.addColorStop(0.5, '#ffb84c'); fg.addColorStop(1, 'rgba(255,120,40,0)');
     ctx.fillStyle = fg;
-    ctx.beginPath(); ctx.ellipse(cx, 236, 22, 34, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx, 196 + fl);
+    ctx.quadraticCurveTo(cx + 20, 226, cx + 14, 252);
+    ctx.quadraticCurveTo(cx, 266, cx - 14, 252);
+    ctx.quadraticCurveTo(cx - 20, 226, cx, 196 + fl);
+    ctx.fill();
+    ctx.fillStyle = '#fff6c8';
+    ctx.beginPath(); ctx.ellipse(cx, 244, 7, 12, 0, 0, Math.PI * 2); ctx.fill();
+    // a thin smoke wisp curling from the chimney
+    ctx.strokeStyle = 'rgba(220,220,220,0.35)'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    const sw = Math.sin(state.time * 1.2) * 6;
+    ctx.beginPath(); ctx.moveTo(cx, 100); ctx.quadraticCurveTo(cx + 10 + sw, 80, cx + 2 + sw, 60); ctx.stroke();
   } else if (state.flags.oilFilled) {
     ctx.fillStyle = '#c8a24a';
     ctx.beginPath(); ctx.ellipse(cx, 252, 10, 18, 0, 0, Math.PI * 2); ctx.fill();
     text(ctx, 'full of oil', cx, 292, 'italic 13px Georgia, serif', '#d9c48f', 'center');
   } else {
     text(ctx, 'dry', cx, 292, 'italic 13px Georgia, serif', '#d9c48f', 'center');
-  }
-  // a polished lens glints even before it burns
-  if (!lit && state.flags.lensPolished) {
-    ctx.fillStyle = '#fff6c8';
-    ctx.beginPath();
-    ctx.moveTo(cx + 30, 180); ctx.lineTo(cx + 33, 187); ctx.lineTo(cx + 40, 190); ctx.lineTo(cx + 33, 193);
-    ctx.lineTo(cx + 30, 200); ctx.lineTo(cx + 27, 193); ctx.lineTo(cx + 20, 190); ctx.lineTo(cx + 27, 187);
-    ctx.closePath(); ctx.fill();
   }
   // cap + chimney
   ctx.fillStyle = '#5d4a1e'; ctx.fillRect(cx - 40, 132, 80, 20);
@@ -531,6 +616,9 @@ function drawMara(ctx, state) {
   ctx.moveTo(-22, -2); ctx.quadraticCurveTo(-26, -52, -12, -66);
   ctx.lineTo(12, -66); ctx.quadraticCurveTo(26, -52, 22, -2);
   ctx.closePath(); ctx.fill();
+  // warm rim light on the cloak's sun side
+  ctx.strokeStyle = 'rgba(255,217,138,0.85)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-22, -4); ctx.quadraticCurveTo(-26, -52, -12, -66); ctx.stroke();
   ctx.fillStyle = P.cloakDark;
   ctx.beginPath(); ctx.moveTo(-22, -2); ctx.lineTo(-12, -66); ctx.lineTo(-4, -66); ctx.lineTo(-12, -2); ctx.closePath(); ctx.fill();
   // belt with a brass buckle
@@ -582,13 +670,13 @@ function drawHotspots(ctx, state) {
     const hovered = state.hover === h.id;
     // soft gold halo behind the marker: the hotspot must read as usable
     // even in the small contact-sheet cells
-    const halo = ctx.createRadialGradient(cx, top, 1, cx, top, 26);
+    const halo = ctx.createRadialGradient(cx, top, 1, cx, top, 30);
     halo.addColorStop(0, `rgba(232,182,76,${0.5 + 0.3 * pulse})`);
     halo.addColorStop(1, 'rgba(232,182,76,0)');
     ctx.fillStyle = halo;
-    ctx.beginPath(); ctx.arc(cx, top, 26, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, top, 30, 0, Math.PI * 2); ctx.fill();
     // four-point star sparkle
-    const r = hovered ? 10 : 8;
+    const r = hovered ? 11 : 9;
     ctx.fillStyle = `rgba(255,233,168,${0.7 + 0.3 * pulse})`;
     ctx.beginPath();
     ctx.moveTo(cx, top - r); ctx.quadraticCurveTo(cx + 1.5, top - 1.5, cx + r, top);
@@ -732,7 +820,7 @@ function drawVictory(ctx, state) {
   ctx.fillStyle = P.parchment; rr(ctx, x, y, w, h, 12); ctx.fill();
   ctx.strokeStyle = P.gold; ctx.lineWidth = 4; rr(ctx, x, y, w, h, 12); ctx.stroke();
   text(ctx, 'THE LIGHT IS BACK!', 640, y + 38, 'bold 26px Georgia, serif', '#7e281c', 'center');
-  text(ctx, 'The great lamp sweeps the bay again — the tide-ship sees the reef.', 640, y + 66, '15px Georgia, serif', P.ink, 'center');
+  text(ctx, 'The great lamp sweeps the bay again — the Gullwing sees the reef.', 640, y + 66, '15px Georgia, serif', P.ink, 'center');
   ctx.fillStyle = '#7e281c'; rr(ctx, 565, y + 76, 150, 26, 8); ctx.fill();
   text(ctx, 'Play again', 640, y + 94, 'bold 15px Georgia, serif', '#f4e6c2', 'center');
 }
