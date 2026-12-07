@@ -3,7 +3,6 @@
 // the page renders exactly that frame: every screenshot is a render of
 // the game's own code, never edited or composited.
 import { createState, addItem, say } from './state.js';
-import { introDialogue } from './dialogue.js';
 import { step } from './update.js';
 import { render } from './render.js';
 
@@ -24,19 +23,29 @@ export function applyShot(state, name) {
       'Squawk! A fish for a spark, keeper — them\u2019s the rules.',
       [{ label: '“A fish for a spark. Got it.”', run: (s) => { s.dialogue = null; } }]);
   } else if (name === 'start') {
-    introDialogue(state);
-    state.mara.x = 170;
+    // Tools gathered, Pip still to find: key and oil already in the pack.
+    addItem(state, 'key');
+    addItem(state, 'oil');
+    state.taken.key = true;
+    state.taken.oil = true;
+    state.mara.x = 530;
+    say(state, 'Mara',
+      'Key on the post, oil on the crate. Now for Pip \u2014 and the spark he owes me.',
+      [{ label: 'Find Pip', run: (s) => { s.dialogue = null; } }]);
   } else if (name === 'puzzle') {
-    // In the lamp room, oil poured, flint in hand, lamp waiting.
+    // In the lamp room, oil poured, lens polished, flint in hand, lamp waiting.
     state.scene = 'lamp';
     state.flags.doorUnlocked = true;
     state.flags.doorOpen = true;
     state.flags.oilFilled = true;
+    state.flags.lensPolished = true;
     state.flags.fedPip = true;
     state.flags.metPip = true;
     addItem(state, 'flint');
+    addItem(state, 'polish');
+    state.taken.polish = true;
     state.mara.x = 500;
-    say(state, 'Mara', 'Oil\u2019s in. One spark and she\u2019ll burn again.',
+    say(state, 'Mara', 'Oil\u2019s in, lens polished bright. One spark and she\u2019ll burn again.',
       [{ label: 'Strike the sun-flint', run: (s) => { s.dialogue = null; } }]);
   } else if (name === 'end') {
     // Won: the lamp burns, the beam sweeps the bay.
@@ -44,11 +53,14 @@ export function applyShot(state, name) {
     state.flags.doorUnlocked = true;
     state.flags.doorOpen = true;
     state.flags.oilFilled = true;
+    state.flags.lensPolished = true;
     state.flags.fedPip = true;
     state.flags.metPip = true;
     state.flags.lampLit = true;
     state.won = true;
     addItem(state, 'flint');
+    addItem(state, 'polish');
+    state.taken.polish = true;
     state.mara.x = 500;
     state.dialogue = null;
   }
@@ -108,6 +120,13 @@ export async function runUiTest(canvas, state) {
     ok('door unlocked with key', state.flags.doorUnlocked && state.flags.doorOpen);
     clickAt(1056, 310); settle();
     ok('enter lamp room', state.scene === 'lamp');
+    // take the brass polish off the table, use it on the lamp
+    clickAt(968, 325); settle();
+    ok('take polish', state.inventory.includes('polish'));
+    clickAt(234, 451); render(ctx, state);
+    ok('polish selected', state.selected === 'polish');
+    clickAt(645, 240); settle();
+    ok('lens polished', state.flags.lensPolished);
     // select oil (slot 0 now: the key was spent on the door) and use it on the lamp
     clickAt(110, 451); render(ctx, state);
     ok('oil selected', state.selected === 'oil');

@@ -95,6 +95,42 @@ function drawSea(ctx, state) {
   }
 }
 
+// ---------- bay life: tide-ship, gulls, rocks ----------
+
+function drawBayLife(ctx, state) {
+  // the tide-ship, small on the horizon, lamps lit
+  const sx = 430, sy = 298;
+  ctx.fillStyle = '#241a12';
+  ctx.beginPath();
+  ctx.moveTo(sx - 34, sy); ctx.lineTo(sx + 34, sy); ctx.lineTo(sx + 26, sy + 10); ctx.lineTo(sx - 26, sy + 10);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#241a12'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(sx - 12, sy); ctx.lineTo(sx - 12, sy - 26); ctx.moveTo(sx + 12, sy); ctx.lineTo(sx + 12, sy - 22); ctx.stroke();
+  ctx.fillStyle = 'rgba(244,230,194,0.9)';
+  ctx.beginPath(); ctx.moveTo(sx - 12, sy - 26); ctx.lineTo(sx - 12, sy - 4); ctx.lineTo(sx + 2, sy - 4); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffd98a';
+  ctx.beginPath(); ctx.arc(sx - 16, sy + 2, 2.5, 0, Math.PI * 2); ctx.arc(sx + 14, sy + 2, 2.5, 0, Math.PI * 2); ctx.fill();
+  // gulls wheeling over the water
+  ctx.strokeStyle = 'rgba(244,246,242,0.9)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  for (const [gx, gy, ph] of [[330, 92, 0], [520, 64, 1.4], [760, 108, 2.6]]) {
+    const flap = Math.sin(state.time * 2 + ph) * 3;
+    const y = gy + Math.sin(state.time + ph) * 3;
+    ctx.beginPath();
+    ctx.moveTo(gx - 8, y); ctx.quadraticCurveTo(gx - 3, y - 5 - flap, gx, y);
+    ctx.quadraticCurveTo(gx + 3, y - 5 - flap, gx + 8, y);
+    ctx.stroke();
+  }
+  // rocks at the waterline with foam
+  ctx.fillStyle = '#3a2c22';
+  for (const [rx, rw] of [[120, 26], [250, 18], [1190, 30]]) {
+    ctx.beginPath(); ctx.ellipse(rx, 348, rw, 9, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2;
+  for (const rx of [120, 250, 1190]) {
+    ctx.beginPath(); ctx.arc(rx, 350, 16, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+  }
+}
+
 // ---------- scene A: the cliff ----------
 
 function drawLighthouse(ctx, state) {
@@ -184,6 +220,7 @@ function drawCliffProps(ctx, state) {
 function drawCliff(ctx, state) {
   drawSky(ctx, state);
   drawSea(ctx, state);
+  drawBayLife(ctx, state);
   // cliff ground
   const g = ctx.createLinearGradient(0, 330, 0, 424);
   g.addColorStop(0, P.cliffTop); g.addColorStop(1, P.cliff);
@@ -198,6 +235,30 @@ function drawCliff(ctx, state) {
   }
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   for (let i = 0; i < 18; i += 1) ctx.fillRect(rng() * W, 350 + rng() * 60, 4, 3);
+  // dirt path winding to the lighthouse door
+  ctx.fillStyle = 'rgba(214,178,130,0.45)';
+  ctx.beginPath();
+  ctx.moveTo(560, 424); ctx.quadraticCurveTo(700, 396, 860, 380); ctx.quadraticCurveTo(980, 368, 1060, 360);
+  ctx.lineTo(1060, 372); ctx.quadraticCurveTo(960, 382, 850, 396); ctx.quadraticCurveTo(700, 412, 580, 424);
+  ctx.closePath(); ctx.fill();
+  // wildflowers
+  const frng = mulberry32(99);
+  const petals = ['#e8b64c', '#f4f6f2', '#c98ab8'];
+  for (let i = 0; i < 14; i += 1) {
+    ctx.fillStyle = petals[i % 3];
+    ctx.beginPath(); ctx.arc(frng() * W, 352 + frng() * 60, 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+  // rope fence along the cliff edge
+  ctx.strokeStyle = '#8a6f4d'; ctx.lineWidth = 2.5;
+  ctx.fillStyle = P.woodDark;
+  const posts = [150, 400, 960, 1230];
+  for (const px of posts) { ctx.fillRect(px - 3, 348, 6, 26); }
+  ctx.beginPath();
+  for (let i = 0; i < posts.length - 1; i += 1) {
+    const x0 = posts[i], x1 = posts[i + 1];
+    ctx.moveTo(x0, 352); ctx.quadraticCurveTo((x0 + x1) / 2, 364, x1, 352);
+  }
+  ctx.stroke();
   drawLighthouse(ctx, state);
   drawCliffProps(ctx, state);
 }
@@ -227,17 +288,51 @@ function drawLampRoom(ctx, state) {
   ctx.fillStyle = '#5d4630'; ctx.fillRect(0, 380, W, 44);
   ctx.strokeStyle = 'rgba(0,0,0,0.35)';
   for (let x = 0; x < W; x += 90) { ctx.beginPath(); ctx.moveTo(x, 380); ctx.lineTo(x - 20, 424); ctx.stroke(); }
+  // pipes along the ceiling
+  ctx.fillStyle = '#241a12'; ctx.fillRect(0, 14, W, 8); ctx.fillRect(0, 30, W, 6);
+  ctx.fillStyle = '#4a3527';
+  for (let x = 90; x < W; x += 180) { ctx.fillRect(x, 14, 8, 8); ctx.fillRect(x, 30, 8, 6); }
+  // hanging lantern, swaying gently
+  const sway = Math.sin(state.time * 0.8) * 3;
+  ctx.strokeStyle = '#241a12'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(880 + sway, 0); ctx.lineTo(880 + sway, 44); ctx.stroke();
+  const hg = ctx.createRadialGradient(880 + sway, 62, 2, 880 + sway, 62, 34);
+  hg.addColorStop(0, 'rgba(255,220,140,0.8)'); hg.addColorStop(1, 'rgba(255,220,140,0)');
+  ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(880 + sway, 62, 34, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2e2118'; rr(ctx, 870 + sway, 48, 20, 28, 4); ctx.fill();
+  ctx.fillStyle = '#ffe9a8'; ctx.fillRect(874 + sway, 54, 12, 16);
+  // framed chart of the bay on the wall
+  ctx.fillStyle = P.woodDark; ctx.fillRect(1150, 108, 96, 74);
+  ctx.fillStyle = P.parchment; ctx.fillRect(1156, 114, 84, 62);
+  ctx.strokeStyle = '#3d6a8a'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(1160, 168); ctx.quadraticCurveTo(1180, 140, 1200, 158); ctx.quadraticCurveTo(1220, 172, 1236, 150); ctx.stroke();
+  ctx.fillStyle = '#b8442c'; ctx.beginPath(); ctx.arc(1214, 132, 3, 0, Math.PI * 2); ctx.fill();
+  text(ctx, 'X', 1210, 130, 'bold 12px Georgia, serif', '#7e281c');
+  // coiled rope by the stairs
+  ctx.strokeStyle = '#8a6f4d'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(215, 398, 18, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(215, 398, 11, 0, Math.PI * 2); ctx.stroke();
+  // rug under the great lamp
+  ctx.fillStyle = '#7e281c';
+  ctx.beginPath(); ctx.ellipse(645, 402, 160, 12, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = P.gold; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(645, 402, 140, 8, 0, 0, Math.PI * 2); ctx.stroke();
   // stairs down, bottom left
   ctx.fillStyle = '#3a2c1e';
   for (let i = 0; i < 4; i += 1) ctx.fillRect(56, 380 - i * 12, 110 - i * 8, 12);
   ctx.fillStyle = '#241a12'; rr(ctx, 62, 268, 92, 66, 6); ctx.fill();
-  text(ctx, 'DOWN', 108, 306, 'bold 15px Georgia, serif', '#d9c48f', 'center');
-  // table + logbook, right
-  ctx.fillStyle = P.wood; ctx.fillRect(972, 340, 150, 14);
-  ctx.fillStyle = P.woodDark; ctx.fillRect(984, 354, 10, 50); ctx.fillRect(1100, 354, 10, 50);
+  // table + logbook, right (table lengthened for the polish tin)
+  ctx.fillStyle = P.wood; ctx.fillRect(940, 340, 182, 14);
+  ctx.fillStyle = P.woodDark; ctx.fillRect(952, 354, 10, 50); ctx.fillRect(1100, 354, 10, 50);
   ctx.fillStyle = '#7a2e22'; rr(ctx, 1006, 318, 62, 24, 3); ctx.fill();
   ctx.strokeStyle = P.gold; ctx.lineWidth = 1.5; ctx.strokeRect(1006, 318, 62, 24);
   ctx.fillStyle = '#f4e6c2'; ctx.fillRect(1034, 318, 3, 24);
+  // tin of brass polish on the table's near end
+  if (!state.taken.polish) {
+    ctx.fillStyle = '#8a6a2a'; rr(ctx, 950, 318, 26, 22, 4); ctx.fill();
+    ctx.fillStyle = '#e8b64c'; ctx.fillRect(950, 318, 26, 6);
+    ctx.fillStyle = '#f4e6c2'; ctx.fillRect(958, 328, 10, 4);
+  }
   drawGreatLamp(ctx, state);
 }
 
@@ -250,10 +345,11 @@ function drawGreatLamp(ctx, state) {
     g.addColorStop(0, 'rgba(255,233,168,0.85)'); g.addColorStop(1, 'rgba(255,233,168,0)');
     ctx.fillStyle = g; ctx.fillRect(cx - 260, -50, 520, 480);
     const a = state.time * 0.35;
-    ctx.fillStyle = 'rgba(255,233,168,0.16)';
+    const spread = state.flags.lensPolished ? 0.55 : 0.35;
+    ctx.fillStyle = state.flags.lensPolished ? 'rgba(255,233,168,0.28)' : 'rgba(255,233,168,0.16)';
     ctx.beginPath(); ctx.moveTo(cx, 210);
     ctx.lineTo(cx + Math.cos(a) * 700, 210 + Math.sin(a) * 700);
-    ctx.lineTo(cx + Math.cos(a + 0.35) * 700, 210 + Math.sin(a + 0.35) * 700);
+    ctx.lineTo(cx + Math.cos(a + spread) * 700, 210 + Math.sin(a + spread) * 700);
     ctx.closePath(); ctx.fill();
   }
   // pedestal
@@ -282,6 +378,14 @@ function drawGreatLamp(ctx, state) {
   } else {
     text(ctx, 'dry', cx, 292, 'italic 13px Georgia, serif', '#d9c48f', 'center');
   }
+  // a polished lens glints even before it burns
+  if (!lit && state.flags.lensPolished) {
+    ctx.fillStyle = '#fff6c8';
+    ctx.beginPath();
+    ctx.moveTo(cx + 30, 180); ctx.lineTo(cx + 33, 187); ctx.lineTo(cx + 40, 190); ctx.lineTo(cx + 33, 193);
+    ctx.lineTo(cx + 30, 200); ctx.lineTo(cx + 27, 193); ctx.lineTo(cx + 20, 190); ctx.lineTo(cx + 27, 187);
+    ctx.closePath(); ctx.fill();
+  }
   // cap + chimney
   ctx.fillStyle = '#5d4a1e'; ctx.fillRect(cx - 40, 132, 80, 20);
   ctx.fillStyle = '#3a3f45'; ctx.fillRect(cx - 12, 108, 24, 26);
@@ -297,7 +401,7 @@ function drawMara(ctx, state) {
   const y = feetY - bob;
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(m.facing, 1);
+  ctx.scale(m.facing * 1.5, 1.5);
   // shadow
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
   ctx.beginPath(); ctx.ellipse(0, 2, 26, 6, 0, 0, Math.PI * 2); ctx.fill();
@@ -318,6 +422,13 @@ function drawMara(ctx, state) {
   ctx.beginPath(); ctx.arc(0, -72, 15, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = P.skin; ctx.beginPath(); ctx.arc(3, -71, 9, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = P.cloak; ctx.beginPath(); ctx.arc(0, -76, 15, Math.PI, Math.PI * 2); ctx.fill();
+  // eyes, looking the way she faces
+  ctx.fillStyle = '#2e2118';
+  ctx.beginPath(); ctx.arc(5, -72, 1.6, 0, Math.PI * 2); ctx.arc(10, -72, 1.6, 0, Math.PI * 2); ctx.fill();
+  // cloak clasp + satchel at her hip
+  ctx.fillStyle = P.gold; ctx.beginPath(); ctx.arc(0, -58, 2.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#6b4a2f'; rr(ctx, -27, -34, 12, 14, 3); ctx.fill();
+  ctx.strokeStyle = P.gold; ctx.lineWidth = 1.5; ctx.strokeRect(-27, -34, 12, 14);
   // arm + little lantern
   ctx.strokeStyle = P.cloak; ctx.lineWidth = 7; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(8, -52); ctx.lineTo(22, -38); ctx.stroke();
@@ -332,6 +443,7 @@ function drawMara(ctx, state) {
 // ---------- hotspots, inventory, dialogue ----------
 
 function drawHotspots(ctx, state) {
+  if (state.won) return; // victory screen: no hotspot affordances needed
   const pulse = 0.6 + 0.4 * Math.sin(state.time * 3);
   for (const h of visibleHotspots(state)) {
     const cx = h.x + h.w / 2;
@@ -347,7 +459,7 @@ function drawHotspots(ctx, state) {
       ctx.strokeStyle = 'rgba(232,182,76,0.95)'; ctx.lineWidth = 2.5;
       rr(ctx, h.x, h.y, h.w, h.h, 8); ctx.stroke();
     }
-    if (hovered || state.showLabels) {
+    if (hovered || (state.showLabels && !h.quiet)) {
       ctx.font = 'bold 14px Georgia, serif';
       const tw = ctx.measureText(h.label).width;
       const bx = Math.max(6, Math.min(W - tw - 22, cx - tw / 2 - 10));
@@ -383,6 +495,10 @@ export function drawItemIcon(ctx, id, x, y, s) {
     ctx.beginPath(); ctx.ellipse(22, 24, 16, 7, -0.1, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.moveTo(8, 22); ctx.lineTo(0, 15); ctx.lineTo(0, 29); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#2e2118'; ctx.beginPath(); ctx.arc(34, 22, 2, 0, Math.PI * 2); ctx.fill();
+  } else if (id === 'polish') {
+    ctx.fillStyle = '#8a6a2a'; rr(ctx, 10, 18, 28, 22, 4); ctx.fill();
+    ctx.fillStyle = '#e8b64c'; ctx.fillRect(10, 18, 28, 7);
+    ctx.fillStyle = '#f4e6c2'; ctx.fillRect(18, 30, 12, 4);
   } else if (id === 'flint') {
     ctx.fillStyle = '#8a8f96';
     ctx.beginPath(); ctx.moveTo(10, 34); ctx.lineTo(16, 12); ctx.lineTo(32, 10); ctx.lineTo(40, 28); ctx.lineTo(28, 40); ctx.closePath(); ctx.fill();
@@ -423,18 +539,18 @@ function drawInventory(ctx, state) {
 function drawDialogue(ctx, state) {
   const d = state.dialogue;
   if (!d) return;
-  const x = 190, y = 12, w = 900, h = 96;
-  ctx.fillStyle = 'rgba(20,16,12,0.55)'; ctx.fillRect(0, 0, W, y + h + 10);
+  const x = 200, y = 12, w = 880, h = 74;
+  ctx.fillStyle = 'rgba(20,16,12,0.55)'; ctx.fillRect(0, 0, W, y + h + 42);
   ctx.fillStyle = P.parchment; rr(ctx, x, y, w, h, 10); ctx.fill();
   ctx.strokeStyle = P.parchmentDark; ctx.lineWidth = 3; rr(ctx, x, y, w, h, 10); ctx.stroke();
   const speakerColor = d.speaker === 'Mara' ? '#7e281c' : d.speaker === 'Pip the Gull' ? '#2e5a7a' : '#5d4a1e';
-  text(ctx, d.speaker, x + 18, y + 26, 'bold 17px Georgia, serif', speakerColor);
-  ctx.font = '16px Georgia, serif';
+  text(ctx, d.speaker, x + 18, y + 24, 'bold 16px Georgia, serif', speakerColor);
+  ctx.font = '15px Georgia, serif';
   const lines = wrapText(ctx, d.text, w - 36);
-  lines.slice(0, 2).forEach((ln, i) => text(ctx, ln, x + 18, y + 50 + i * 20, '16px Georgia, serif', P.ink));
+  lines.slice(0, 2).forEach((ln, i) => text(ctx, ln, x + 18, y + 48 + i * 18, '15px Georgia, serif', P.ink));
   if (d.choices) {
     d.choices.forEach((c, i) => {
-      const bx = x + 18 + i * 300, by = y + h - 4;
+      const bx = x + 18 + i * 300, by = y + h + 8;
       ctx.font = 'bold 14px Georgia, serif';
       const tw = ctx.measureText(c.label).width;
       ctx.fillStyle = '#7e281c'; rr(ctx, bx, by, tw + 20, 26, 8); ctx.fill();
@@ -457,15 +573,15 @@ function drawMessage(ctx, state) {
 
 function drawVictory(ctx, state) {
   if (!state.won) return;
-  ctx.fillStyle = 'rgba(20,14,6,0.45)'; ctx.fillRect(0, 0, W, H);
-  const x = 340, y = 120, w = 600, h = 170;
+  ctx.fillStyle = 'rgba(20,14,6,0.30)'; ctx.fillRect(0, 0, W, H);
+  const x = 360, y = 96, w = 560, h = 150;
   ctx.fillStyle = P.parchment; rr(ctx, x, y, w, h, 12); ctx.fill();
   ctx.strokeStyle = P.gold; ctx.lineWidth = 4; rr(ctx, x, y, w, h, 12); ctx.stroke();
-  text(ctx, 'THE LIGHT IS BACK!', 640, y + 52, 'bold 34px Georgia, serif', '#7e281c', 'center');
-  text(ctx, 'The great lamp sweeps the bay again. The tide-ship', 640, y + 92, '18px Georgia, serif', P.ink, 'center');
-  text(ctx, 'sees the reef — and Mara the keeper sees her home.', 640, y + 118, '18px Georgia, serif', P.ink, 'center');
-  ctx.fillStyle = '#7e281c'; rr(ctx, 540, y + 132, 200, 30, 8); ctx.fill();
-  text(ctx, 'Play again', 640, y + 153, 'bold 16px Georgia, serif', '#f4e6c2', 'center');
+  text(ctx, 'THE LIGHT IS BACK!', 640, y + 46, 'bold 30px Georgia, serif', '#7e281c', 'center');
+  text(ctx, 'The great lamp sweeps the bay again. The tide-ship', 640, y + 82, '17px Georgia, serif', P.ink, 'center');
+  text(ctx, 'sees the reef — and Mara the keeper sees her home.', 640, y + 106, '17px Georgia, serif', P.ink, 'center');
+  ctx.fillStyle = '#7e281c'; rr(ctx, 540, y + 116, 200, 26, 8); ctx.fill();
+  text(ctx, 'Play again', 640, y + 134, 'bold 15px Georgia, serif', '#f4e6c2', 'center');
 }
 
 export function render(ctx, state) {

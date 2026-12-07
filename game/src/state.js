@@ -14,6 +14,7 @@ export function createState() {
       doorOpen: false,
       oilFilled: false,
       lampLit: false,
+      lensPolished: false,
       readLogbook: false,
     },
     taken: {},               // hotspot id -> true once picked up
@@ -32,6 +33,7 @@ export const ITEMS = {
   oil:    { name: 'Oil Can',    blurb: 'Sloshes, half full. Lamp oil, by the smell.' },
   sardine:{ name: 'Sardine',    blurb: 'One silver sardine, still wriggling in spirit.' },
   flint:  { name: 'Sun-Flint',  blurb: 'Warm as a coal. Pip swears it fell from a storm.' },
+  polish: { name: 'Brass Polish', blurb: 'Smells of beeswax. Rubbed on the lens, it shines like a held sun.' },
 };
 
 export function hasItem(state, id) { return state.inventory.includes(id); }

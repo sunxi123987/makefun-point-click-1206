@@ -46,7 +46,7 @@ export function attachInput(canvas, state) {
     const pos = canvasPos(canvas, event);
     if (state.won) {
       // Play again button
-      if (pos.x >= 540 && pos.x <= 740 && pos.y >= 252 && pos.y <= 282) {
+      if (pos.x >= 540 && pos.x <= 740 && pos.y >= 212 && pos.y <= 238) {
         window.__gameRestart();
       }
       return;

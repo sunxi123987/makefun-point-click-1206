@@ -42,6 +42,15 @@ export function useItemOn(state, itemId, hotspotId) {
       return true;
     }
   }
+  if (hotspotId === 'lamp' && itemId === 'polish') {
+    if (!state.flags.lensPolished) {
+      state.flags.lensPolished = true;
+      narrate(state, 'You rub the lens until it shines like a held sun. The beam will reach twice as far.');
+      return true;
+    }
+    say(state, 'Mara', 'The lens already gleams. No need to polish it twice.');
+    return true;
+  }
   if (hotspotId === 'pip' && itemId === 'sardine') {
     pipDialogue(state);
     return true;
@@ -60,6 +69,9 @@ export function interact(state, hotspotId) {
       break;
     case 'sardine':
       take(state, 'sardine', 'sardine', 'Sardine taken. Pip has been eyeing this bucket all day.');
+      break;
+    case 'polish':
+      take(state, 'polish', 'polish', 'Brass polish taken. The lamp lens will shine like a held sun.');
       break;
     case 'pip':
       pipDialogue(state);
